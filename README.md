@@ -4,6 +4,8 @@ El agente de IA propone, el código decide y la persona aprueba.
 
 Prototipo del equipo Overfit para el reto "Banca agéntica" de Belo (Hackathon 30X), iniciado el 27 de noviembre de 2026, después del kickoff. Usa **una cuenta ficticia y dinero simulado**. No es un producto de Belo.
 
+**Demo en línea:** <https://candado-banca-agentica.vercel.app> (recorrido guiado y pruebas propias; el chat con IA está apagado en esta versión).
+
 ## Estado
 
 | Pieza | Estado |
@@ -13,7 +15,7 @@ Prototipo del equipo Overfit para el reto "Banca agéntica" de Belo (Hackathon 3
 | Pantalla web | Lista, con recorrido guiado |
 | Agente con IA (chat) | Conectado; **falta probarlo con el modelo real** |
 | MCP real de Belo | Pendiente de acceso |
-| Despliegue público | Pendiente |
+| Despliegue público | Listo en Vercel, sin chat con IA |
 
 ## Probarlo
 
@@ -148,7 +150,7 @@ Antes de conectar una cuenta real, confirmar con Belo que hay dinero de prueba: 
 
 ### Sitio sin servidor (la demo pública)
 
-[`build_site.py`](build_site.py) arma la carpeta `public/`, y el mismo código Python corre en el navegador con [Pyodide](https://pyodide.org), que se descarga de jsDelivr (unos 6 MB la primera vez). [`vercel.json`](vercel.json) le indica a Vercel cómo construirlo y con qué cabeceras de seguridad.
+[`build_site.py`](build_site.py) arma la carpeta `public/`, y el mismo código Python corre en el navegador con [Pyodide](https://pyodide.org), que se descarga de jsDelivr (unos 6 MB la primera vez). [`vercel.json`](vercel.json) le indica a Vercel cómo construirlo y con qué cabeceras de seguridad. El proyecto de Vercel está conectado al repositorio: **cada `git push` a `main` actualiza la demo pública.**
 
 Para verlo en tu computadora, en <http://localhost:8010> (sin esas cabeceras):
 
