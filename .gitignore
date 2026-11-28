@@ -7,3 +7,4 @@ venv/
 !.env.example
 .claude/
 *.log
+*.zip

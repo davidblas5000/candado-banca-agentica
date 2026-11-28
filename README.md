@@ -148,15 +148,24 @@ Antes de conectar una cuenta real, confirmar con Belo que hay dinero de prueba: 
 
 El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesita `HOST=0.0.0.0`; el [`Dockerfile`](Dockerfile) ya lo define. Las visitas viven en memoria, así que debe correr **una sola instancia**.
 
-En Google Cloud Run, con la cuenta y el proyecto ya configurados:
+### Google Cloud Run desde Cloud Shell
 
-```powershell
-gcloud run deploy candado --source . --region us-central1 --allow-unauthenticated --max-instances 1
+[Cloud Shell](https://shell.cloud.google.com) ya trae `gcloud`, así que no hay que instalar nada.
+
+1. Ten un proyecto de Google Cloud con facturación activa. La [prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features) da US$300 por 90 días, pide un medio de pago y solo vale para quien no la usó antes.
+2. Sube el código a Cloud Shell: clona el repositorio si ya es público, o sube `candado.zip` (menú ⋮ → Subir) y descomprímelo con `unzip candado.zip -d candado`.
+3. Entra en la carpeta y ejecuta el script con el identificador de tu proyecto:
+
+```bash
+cd candado
+bash deploy.sh ID_DEL_PROYECTO
 ```
 
-Para activar el chat allí, guarda la clave en Secret Manager y vincúlala a la variable `ANTHROPIC_API_KEY` del servicio (opción `--set-secrets`).
+[`deploy.sh`](deploy.sh) pide confirmación, activa las API, crea una cuenta de servicio para la demo, guarda la clave en Secret Manager, publica el servicio y muestra la dirección. Sin clave, la demo se publica con el chat apagado; se puede volver a ejecutar para activarlo.
 
-Ni el Dockerfile ni este comando se han probado todavía. `--allow-unauthenticated` deja la demo abierta a cualquiera con el enlace, que es lo que necesita el jurado; con el chat activado, esas personas gastan de tu cuenta hasta el tope de mensajes.
+- La demo queda **abierta a cualquiera con el enlace**, que es lo que necesita el jurado. Con el chat activado, esas personas gastan de tu cuenta hasta el tope de mensajes (`LIMITE`, 100 por defecto en este script).
+- Cuando no hay visitas, Cloud Run puede apagar la instancia y se pierde lo que había en memoria. `MIN=1 bash deploy.sh ID_DEL_PROYECTO` la mantiene encendida (consume créditos); sirve para el Demo Day.
+- El script se probó con un `gcloud` simulado, **no contra Google Cloud**, y el Dockerfile todavía no se ha construido.
 
 ## Límites conocidos
 
@@ -184,6 +193,7 @@ belo_sim/    simulador de Belo y precios
 webapp/      servidor y pantalla
 scenario.py  recorrido que comparten la terminal y la web
 demo.py      recorrido en la terminal
+deploy.sh    despliegue en Google Cloud Run
 tests/       103 pruebas, incluidos intentos de saltarse las reglas
 ```
 

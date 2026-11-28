@@ -1,0 +1,2 @@
+# Fin de línea LF en todas las computadoras: bash no tolera CRLF.
+* text=auto eol=lf
