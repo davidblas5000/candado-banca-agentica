@@ -1,0 +1,13 @@
+{
+  "owner": "Valeria (persona ficticia)",
+  "balances": { "PERt": "350.00", "USDT": "25.00" },
+  "yields_apy": { "PERt": "0.00", "USDT": "0.10" },
+  "obligations": [
+    { "payee": "$internet_casa", "amount": "99.00", "currency": "PERt", "due": "2026-12-05", "label": "internet" },
+    { "payee": "$arrendador", "amount": "1500.00", "currency": "PERt", "due": "2026-12-09", "label": "alquiler" }
+  ],
+  "cards": [ { "id": "card_demo", "last4": "4242", "frozen": false } ],
+  "activity": [
+    { "type": "ingreso", "currency": "USDT", "amount": "25.00", "counterparty": "cliente_demo" }
+  ]
+}

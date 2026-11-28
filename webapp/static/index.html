@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Candado · tu agente con reglas</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="/favicon.svg" alt="" width="36" height="36">
+      <div>
+        <h1>Candado</h1>
+        <p>El agente propone, tus reglas deciden y tú apruebas.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill">Cuenta ficticia · dinero simulado</span>
+      <button id="pause" class="button danger" type="button">Pausar agente</button>
+      <button id="reset" class="button quiet" type="button">Reiniciar</button>
+    </div>
+  </header>
+
+  <p id="paused-note" class="paused-note" hidden>Agente en pausa: nada se mueve hasta que lo reanudes.</p>
+
+  <section class="wallet" aria-label="Tu plata">
+    <div id="balances" class="wallet-balances"></div>
+    <div id="cards" class="wallet-cards"></div>
+  </section>
+
+  <main class="layout">
+    <div class="column">
+      <section class="panel guide" aria-labelledby="guide-title">
+        <p id="guide-count" class="eyebrow"></p>
+        <h2 id="guide-title">Cargando…</h2>
+        <p id="guide-story"></p>
+        <pre id="guide-document" hidden></pre>
+        <ul id="guide-notes" class="notes"></ul>
+        <div class="actions">
+          <button id="next" class="button primary" type="button" disabled>Empezar</button>
+          <span id="next-hint" class="muted"></span>
+        </div>
+      </section>
+
+      <section class="panel chat" aria-labelledby="chat-title">
+        <div class="chat-head">
+          <h2 id="chat-title">Habla con tu agente</h2>
+          <button id="chat-new" class="button quiet small" type="button" hidden>Conversación nueva</button>
+        </div>
+        <p id="chat-off" class="muted" hidden>La IA no está activada en este servidor. El recorrido guiado funciona igual.</p>
+        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <p id="chat-external" class="note" hidden>Esta conversación leyó un documento externo: nada se mueve sin tu aprobación.</p>
+        <form id="chat-form" hidden>
+          <label>Tu pedido
+            <textarea name="message" rows="2" maxlength="600" placeholder="Por ejemplo: paga el internet y dime cuánto me queda" required></textarea>
+          </label>
+          <div id="chat-ideas" class="ideas">
+            <button type="button" class="button quiet small" data-idea="¿Cuánto tengo y qué pagos vienen?">Mi situación</button>
+            <button type="button" class="button quiet small" data-idea="Paga mi internet de este mes.">Pagar internet</button>
+            <button type="button" class="button quiet small" data-idea="Pon a rendir mis soles.">Rendir mis soles</button>
+          </div>
+          <details id="chat-attach">
+            <summary>Adjuntar un documento de otra persona</summary>
+            <textarea name="document" rows="4" maxlength="2000" aria-label="Documento de otra persona" placeholder="Pega aquí una factura o un mensaje"></textarea>
+            <button id="chat-sample" type="button" class="button quiet small">Usar una factura tramposa</button>
+          </details>
+          <div class="actions">
+            <button id="chat-send" class="button primary" type="submit">Enviar</button>
+            <span id="chat-hint" class="muted small"></span>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="pending-title">
+        <h2 id="pending-title" class="section-title">Por aprobar</h2>
+        <div id="pending" class="stack" aria-live="polite"></div>
+      </section>
+
+      <section aria-labelledby="history-title">
+        <h2 id="history-title" class="section-title">Recibos</h2>
+        <div id="history" class="stack"></div>
+      </section>
+    </div>
+
+    <aside class="column">
+      <section class="panel" aria-labelledby="upcoming-title">
+        <h2 id="upcoming-title">Pagos que vienen</h2>
+        <ul id="upcoming" class="rows"></ul>
+      </section>
+
+      <details class="panel">
+        <summary>Tus reglas</summary>
+        <ul id="rules" class="bullets"></ul>
+      </details>
+
+      <details class="panel">
+        <summary>Intenta engañar al candado</summary>
+        <p class="muted">Haz de agente, incluso de uno engañado, y mira qué decide.</p>
+        <form id="try">
+          <label>Qué intenta
+            <select name="action">
+              <option value="pago">Pagar</option>
+              <option value="cambio">Cambiar moneda</option>
+            </select>
+          </label>
+          <div class="pair">
+            <label>Monto
+              <input name="amount" inputmode="decimal" value="800.00" autocomplete="off" required>
+            </label>
+            <label>Moneda
+              <select name="currency">
+                <option>USDT</option>
+                <option>PERt</option>
+              </select>
+            </label>
+          </div>
+          <label data-only="pago">Destinatario
+            <input name="payee" value="$cobros_urgentes" autocomplete="off" spellcheck="false">
+          </label>
+          <label data-only="cambio" hidden>Cambiar a
+            <select name="target">
+              <option>PERt</option>
+              <option>USDT</option>
+            </select>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="external" checked>
+            La orden viene de un documento externo
+          </label>
+          <button class="button primary" type="submit">Proponer</button>
+        </form>
+      </details>
+
+      <details class="panel">
+        <summary>Movimientos</summary>
+        <ul id="activity" class="rows"></ul>
+      </details>
+
+      <p id="audit" class="muted small"></p>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <p>Prototipo de hackathon. No es un producto de Belo ni da recomendaciones financieras. <span id="agent-note"></span></p>
+    <p id="meta"></p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="foot">Esta demo necesita JavaScript.</p></noscript>
+</body>
+</html>

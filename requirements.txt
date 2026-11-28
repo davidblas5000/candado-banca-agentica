@@ -1,0 +1,2 @@
+# Solo hace falta para el chat con IA; el resto usa la biblioteca estándar.
+anthropic==2.14.0
