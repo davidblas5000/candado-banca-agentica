@@ -3,7 +3,9 @@
 #
 #   bash deploy.sh ID_DEL_PROYECTO
 #
-# Opcionales:  REGION (us-central1)  LIMITE (mensajes con IA, 100)  MIN (instancias fijas, 0)
+# Opcionales:  REGION (us-central1)  MIN (instancias fijas, 0)
+#              CON_CLAUDE=1 activa el chat con una clave de Claude, que se paga aparte
+#              a Anthropic (no con el crédito de Google). LIMITE: mensajes con IA (100).
 set -euo pipefail
 
 PROJECT="${1:-}"
@@ -43,9 +45,14 @@ if ! gcloud iam service-accounts describe "$RUNNER_EMAIL" >/dev/null 2>&1; then
 fi
 
 chat_options=()
+pasted=""
 echo
-read -rsp "Pega tu clave de la API de Claude (Enter para no cambiar el chat): " pasted
-echo
+if [[ "${CON_CLAUDE:-0}" == "1" ]]; then
+  read -rsp "Pega tu clave de la API de Claude (se paga aparte; Enter para omitir): " pasted
+  echo
+else
+  echo "Chat de IA sin cambios: no se usa ninguna clave de pago."
+fi
 if [[ -n "$pasted" ]]; then
   gcloud services enable secretmanager.googleapis.com
   if ! gcloud secrets describe "$VAULT_ENTRY" >/dev/null 2>&1; then
@@ -69,6 +76,7 @@ gcloud run deploy "$SERVICE" \
   --max-instances 1 \
   --min-instances "${MIN:-0}" \
   --timeout 120 \
+  --quiet \
   --set-env-vars "CANDADO_IA_LIMITE=${LIMITE:-100}" \
   ${chat_options[@]+"${chat_options[@]}"}
 

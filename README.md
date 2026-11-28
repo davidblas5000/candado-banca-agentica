@@ -4,7 +4,7 @@ El agente de IA propone, el código decide y la persona aprueba.
 
 Prototipo del equipo Overfit para el reto "Banca agéntica" de Belo (Hackathon 30X), iniciado el 27 de noviembre de 2026, después del kickoff. Usa **una cuenta ficticia y dinero simulado**. No es un producto de Belo.
 
-**Demo en línea:** <https://candado-banca-agentica.vercel.app> (recorrido guiado y pruebas propias; el chat con IA está apagado en esta versión).
+**Demo en línea:** <https://candado-328733953357.us-central1.run.app> (servidor en Google Cloud Run; recorrido guiado y pruebas propias, con el chat de IA apagado). Copia sin servidor: <https://candado-banca-agentica.vercel.app>.
 
 ## Estado
 
@@ -15,7 +15,7 @@ Prototipo del equipo Overfit para el reto "Banca agéntica" de Belo (Hackathon 3
 | Pantalla web | Lista, con recorrido guiado |
 | Agente con IA (chat) | Conectado; **falta probarlo con el modelo real** |
 | MCP real de Belo | Pendiente de acceso |
-| Despliegue público | Listo en Vercel, sin chat con IA |
+| Despliegue público | Listo en Cloud Run y en Vercel, sin chat con IA |
 
 ## Probarlo
 
@@ -75,7 +75,7 @@ Al arrancar, el servidor dice `IA activada` o por qué está apagada.
 
 - La clave queda solo en esa ventana de terminal. No la escribas en ningún archivo del proyecto.
 - Si usas `ant auth login` en vez de una clave, define `CANDADO_IA` con valor `1`. Con `0`, el chat se apaga.
-- **Cada mensaje cuesta dinero:** hace varias llamadas al modelo (US$4 por millón de tokens de entrada y US$20 por millón de salida). Hay un tope de 15 mensajes por visita y 200 por arranque del servidor (`CANDADO_IA_LIMITE`). Antes de publicar el enlace, pon además un límite de gasto en la consola de la API.
+- **Cada mensaje cuesta dinero:** hace varias llamadas al modelo (US$4 por millón de tokens de entrada y US$20 por millón de salida). Hay un tope de 15 mensajes por visita y 200 por arranque del servidor (`CANDADO_IA_LIMITE`; `deploy.sh` usa 100). Antes de publicar el enlace, pon además un límite de gasto en la consola de la API.
 - Si un filtro de seguridad rechaza una petición, la API la reintenta con otro modelo (función en beta `server-side-fallback-2026-07-01`).
 
 ### Qué puede hacer el modelo
@@ -148,7 +148,7 @@ Antes de conectar una cuenta real, confirmar con Belo que hay dinero de prueba: 
 
 ## Desplegar
 
-### Sitio sin servidor (la demo pública)
+### Sitio sin servidor (la copia en Vercel)
 
 [`build_site.py`](build_site.py) arma la carpeta `public/`, y el mismo código Python corre en el navegador con [Pyodide](https://pyodide.org), que se descarga de jsDelivr (unos 6 MB la primera vez). [`vercel.json`](vercel.json) le indica a Vercel cómo construirlo y con qué cabeceras de seguridad. El proyecto de Vercel está conectado al repositorio: **cada `git push` a `main` actualiza la demo pública.**
 
@@ -169,11 +169,20 @@ En qué se diferencia de la versión con servidor:
 - El candado corre en el equipo de quien visita, que podría alterarlo. Sirve para ver cómo decide; para proteger dinero real tiene que correr en un servidor.
 - Quien abra el sitio puede descargar el código que viaja en `app.zip`.
 
-### Con servidor (necesario para el chat con IA)
+### Con servidor en Google Cloud Run (necesario para el chat con IA)
 
 El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesita `HOST=0.0.0.0`; el [`Dockerfile`](Dockerfile) ya lo define. Las visitas viven en memoria, así que debe correr **una sola instancia**.
 
-[`deploy.sh`](deploy.sh) lo publica en Google Cloud Run desde Cloud Shell (`bash deploy.sh ID_DEL_PROYECTO`) y pide un proyecto con facturación activa. Se probó con un `gcloud` simulado, **no contra Google Cloud**, y el Dockerfile todavía no se ha construido. Con el chat activado, cualquiera que tenga el enlace gasta de tu cuenta hasta el tope de mensajes.
+[`deploy.sh`](deploy.sh) lo publica desde [Cloud Shell](https://shell.cloud.google.com), en un proyecto con facturación activa (la prueba gratuita sirve):
+
+```bash
+bash deploy.sh ID_DEL_PROYECTO
+```
+
+- Pide confirmación, activa las API, crea una cuenta de servicio sin permisos extra y deja la demo **abierta a cualquiera con el enlace**.
+- Por defecto no pide ninguna clave y el chat queda apagado. Con `CON_CLAUDE=1` pide una clave de Claude, que se paga aparte a Anthropic; entonces cualquiera con el enlace gasta de esa cuenta hasta el tope de mensajes.
+- La instancia se apaga cuando no hay visitas: se pierde lo que había en memoria y la siguiente visita puede tardar un poco más.
+- Desplegado así el 28 de noviembre de 2026, sin chat; el recorrido completo se comprobó en la dirección pública.
 
 ## Límites conocidos
 
@@ -195,15 +204,15 @@ El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesi
 ## Estructura
 
 ```
-agente/      bucle de herramientas, instrucciones y adaptador de Claude
-candado/     reglas, política, aprobaciones, recibos, bitácora y herramientas del agente
-belo_sim/    simulador de Belo y precios
-webapp/      pantalla, servidor y puente para la versión sin servidor
-scenario.py  recorrido que comparten la terminal y la web
-demo.py      recorrido en la terminal
+agente/        bucle de herramientas, instrucciones y adaptador de Claude
+candado/       reglas, política, aprobaciones, recibos, bitácora y herramientas del agente
+belo_sim/      simulador de Belo y precios
+webapp/        pantalla, servidor y puente para la versión sin servidor
+scenario.py    recorrido que comparten la terminal y la web
+demo.py        recorrido en la terminal
 build_site.py  arma el sitio sin servidor (vercel.json lo publica)
-deploy.sh    despliegue con servidor en Google Cloud Run
-tests/       111 pruebas, incluidos intentos de saltarse las reglas
+deploy.sh      despliegue con servidor en Google Cloud Run
+tests/         111 pruebas, incluidos intentos de saltarse las reglas
 ```
 
 ## Uso de IA
