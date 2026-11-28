@@ -67,6 +67,14 @@ if [[ -n "$pasted" ]]; then
 fi
 unset pasted
 
+# El secreto firma las llaves de cada visita. Se crea una vez y se conserva, para que
+# la dirección que pegaste en tu agente siga sirviendo tras otro despliegue.
+variables="CANDADO_IA_LIMITE=${LIMITE:-100}"
+current="$(gcloud run services describe "$SERVICE" --region "$REGION" --format=yaml 2>/dev/null || true)"
+if [[ "$current" != *CANDADO_SECRETO* ]]; then
+  variables+=",CANDADO_SECRETO=$(openssl rand -hex 32)"
+fi
+
 # Una sola instancia: las visitas viven en memoria.
 gcloud run deploy "$SERVICE" \
   --source . \
@@ -77,7 +85,7 @@ gcloud run deploy "$SERVICE" \
   --min-instances "${MIN:-0}" \
   --timeout 120 \
   --quiet \
-  --set-env-vars "CANDADO_IA_LIMITE=${LIMITE:-100}" \
+  --update-env-vars "$variables" \
   ${chat_options[@]+"${chat_options[@]}"}
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"

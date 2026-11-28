@@ -17,7 +17,7 @@ from .prompt import SYSTEM
 MAX_ROUNDS = 8
 MAX_PROPOSALS_PER_MESSAGE = 4
 
-_LABELS = {
+LABELS = {
     "account_balances": "Consultó saldos",
     "account_activity": "Revisó movimientos",
     "account_yields": "Consultó rendimientos",
@@ -29,6 +29,12 @@ _LABELS = {
     "propose_exchange": "Propuso un cambio",
     "propose_card_freeze": "Propuso congelar la tarjeta",
     "propose_card_unfreeze": "Propuso descongelar la tarjeta",
+    "account_contacts": "Revisó tus contactos",
+    "savings_goals": "Revisó tus alcancías",
+    "deposit_addresses": "Consultó direcciones de depósito",
+    "inbox_documents": "Leyó tu bandeja de documentos",
+    "proposal_status": "Revisó el estado de una propuesta",
+    "propose_savings": "Propuso apartar plata",
 }
 _DOCUMENT_TAG = re.compile(r"<\s*/?\s*documento_externo[^>]*>", re.IGNORECASE)
 
@@ -144,7 +150,7 @@ def _user_content(text: str, document: str):
 
 
 def _describe(name: str, outcome: dict) -> Step:
-    label = _LABELS.get(name, "Intentó usar algo que no tiene permitido")
+    label = LABELS.get(name, "Intentó usar algo que no tiene permitido")
     result = outcome.get("result")
     if name.startswith("propose_") and outcome["ok"]:
         return Step(label, True, result["status"], result["proposal_id"])

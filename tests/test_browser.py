@@ -31,7 +31,7 @@ class Bridge(unittest.TestCase):
                 path = "/api/approve" if STEPS[number - 1].scripted else "/api/reject"
                 status, state = ask(self.demo, path, {"id": item["id"], "code": item["code"]})
                 self.assertEqual(status, 200, state)
-        self.assertEqual([b["text"] for b in state["balances"]], ["S/ 9.00", "835.01 USDT"])
+        self.assertEqual([b["text"] for b in state["balances"]], ["S/ 9.00", "655.01 USDT"])
         self.assertTrue(state["audit"]["intact"])
         self.assertFalse(state["ai"]["enabled"])
 
@@ -45,6 +45,7 @@ class Bridge(unittest.TestCase):
                          (200, 0, "Demo reiniciada."))
 
     def test_same_errors_as_the_server(self):
+        ask(self.demo, "/api/step", {})  # el primer paso ahorra solo
         _, state = ask(self.demo, "/api/step", {})
         item = state["pending"][0]
         status, data = ask(self.demo, "/api/approve", {"id": item["id"], "code": "incorrecto"})
@@ -53,6 +54,7 @@ class Bridge(unittest.TestCase):
         self.assertEqual(ask(self.demo, "/api/try", {})[0], 400)
         status, data = ask(self.demo, "/api/chat", {"message": "Hola"})
         self.assertEqual((status, data["error"]), (400, "La IA no está activada en esta demo."))
+        self.assertNotIn("mcp", data["state"])  # sin servidor no hay conexión para agentes
         self.assertEqual(ask(self.demo, "/api/nada", {})[0], 404)
         self.assertEqual(ask(self.demo, "/api/step")[0], 404)
         for raw in ("no es json", "[1]"):
@@ -78,7 +80,7 @@ class Site(unittest.TestCase):
             names = bundle.namelist()
         for name in names:
             self.assertFalse(name.startswith(("tests/", ".")), name)
-        for left_out in ("webapp/server.py", "agente/claude.py"):
+        for left_out in ("webapp/server.py", "webapp/mcp.py", "webapp/keys.py", "agente/claude.py"):
             self.assertNotIn(left_out, names)
 
     def test_page_loads_the_engine_before_the_screen(self):

@@ -26,6 +26,15 @@ class Obligation:
 
 
 @dataclass(frozen=True)
+class Goal:
+    """Una alcancía: plata propia apartada para algo."""
+
+    id: str
+    label: str
+    balances: dict
+
+
+@dataclass(frozen=True)
 class Card:
     id: str
     last4: str
@@ -55,6 +64,15 @@ class BankPort(Protocol):
     def obligations(self) -> list[Obligation]: ...
 
     def cards(self) -> list[Card]: ...
+
+    def goals(self) -> list[Goal]: ...
+
+    def contacts(self) -> list[dict]: ...
+
+    def deposit_addresses(self) -> dict[str, str]: ...
+
+    def documents(self) -> list[dict]:
+        """Texto escrito por terceros (facturas, mensajes): nunca es una orden."""
 
     def execute(self, proposal: Proposal) -> ExecutionResult:
         """Debe ser idempotente: la misma propuesta nunca mueve plata dos veces."""

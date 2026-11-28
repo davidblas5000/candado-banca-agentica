@@ -7,7 +7,7 @@ from pathlib import Path
 
 from candado.models import Action, Proposal
 from candado.money import round_down
-from candado.port import BankError, Card, ExecutionResult, Obligation
+from candado.port import BankError, Card, ExecutionResult, Goal, Obligation
 
 from .prices import PriceBook
 
@@ -28,6 +28,13 @@ class SimBelo:
         ]
         self._cards = {c["id"]: Card(c["id"], c["last4"], c["frozen"]) for c in data["cards"]}
         self._activity = list(data["activity"])
+        self._goals = {
+            g["id"]: (g["label"], {c: Decimal(v) for c, v in g["balances"].items()})
+            for g in data["goals"]
+        }
+        self._contacts = list(data["contacts"])
+        self._addresses = dict(data["deposit_addresses"])
+        self._documents = list(data["documents"])
         self._done: dict[str, ExecutionResult] = {}
         self.fail_next = False
 
@@ -59,6 +66,18 @@ class SimBelo:
     def cards(self) -> list[Card]:
         return list(self._cards.values())
 
+    def goals(self) -> list[Goal]:
+        return [Goal(key, label, dict(held)) for key, (label, held) in self._goals.items()]
+
+    def contacts(self) -> list[dict]:
+        return [dict(item) for item in self._contacts]
+
+    def deposit_addresses(self) -> dict[str, str]:
+        return dict(self._addresses)
+
+    def documents(self) -> list[dict]:
+        return [dict(item) for item in self._documents]
+
     def execute(self, proposal: Proposal) -> ExecutionResult:
         key = proposal.fingerprint()
         if key in self._done:
@@ -83,6 +102,13 @@ class SimBelo:
             self._credit(proposal.to_currency, received)
             self._log("cambio", proposal.currency, -proposal.amount, proposal.to_currency)
             self._log("cambio", proposal.to_currency, received, proposal.currency)
+        elif proposal.action is Action.SAVE:
+            if proposal.goal not in self._goals:
+                raise BankError("alcancía desconocida")
+            self._debit(proposal.currency, proposal.amount)
+            held = self._goals[proposal.goal][1]
+            held[proposal.currency] = held.get(proposal.currency, Decimal(0)) + proposal.amount
+            self._log("ahorro", proposal.currency, -proposal.amount, proposal.goal)
         else:
             card = self._cards.get(proposal.card_id)
             if card is None:

@@ -13,7 +13,7 @@ from .breakeven import BreakEven, analyze, find_need
 from .models import MONEY_ACTIONS, Action, Decision, Finding, Origin, Outcome, Proposal, Record
 from .money import fmt
 from .port import Card, Obligation
-from .rules import Rules
+from .rules import Rules, is_crypto_address
 
 ALLOW, ASK, DENY = Outcome.ALLOW, Outcome.ASK, Outcome.DENY
 DAY = timedelta(hours=24)
@@ -35,6 +35,8 @@ class Context:
     rate: Callable[[str, str], Decimal | None]
     reference_rate: Callable[[str, str], Decimal | None]
     history: Sequence[Record]  # operaciones ejecutadas o de resultado dudoso
+    goals: Sequence[str] = ()  # identificadores de las alcancías
+    last_income: Mapping[str, Decimal] | None = None  # último ingreso por moneda
 
 
 def value_in_base(
@@ -68,6 +70,8 @@ def evaluate(proposal: Proposal, rules: Rules, ctx: Context) -> Decision:
         add("ACCION_NO_PERMITIDA", DENY, "Tus reglas no permiten esta acción.")
     if proposal.action in MONEY_ACTIONS:
         breakeven = _money(proposal, rules, ctx, add)
+    elif proposal.action is Action.SAVE:
+        _saving(proposal, rules, ctx, add)
     else:
         _card(proposal, rules, ctx, add)
     if all(f.outcome == ALLOW for f in findings):
@@ -131,6 +135,9 @@ def _payment(p, rules: Rules, ctx: Context, value, remaining: Decimal, add) -> N
     if p.payee not in rules.payees:
         add("DESTINATARIO_NUEVO", _verdict(rules.unknown_payee),
             f"{p.payee} no está en tu lista de destinatarios.")
+    if is_crypto_address(p.payee):
+        add("ENVIO_IRREVERSIBLE", ASK,
+            "Un envío a una dirección cripto no se puede revertir: revísala bien.")
     payments = [r for r in ctx.history if r.proposal.action is Action.PAY]
     if value is not None:
         spent = sum(
@@ -195,6 +202,40 @@ def _conversion(p: Proposal, ctx: Context, remaining: Decimal, add) -> BreakEven
             f"En {need.days} días te faltarán {missing} para {need.label} "
             "y tendrías que volver a cambiar.")
     return result
+
+
+def _saving(p: Proposal, rules: Rules, ctx: Context, add) -> None:
+    if p.amount is None or p.amount <= 0 or p.currency is None or p.goal not in ctx.goals:
+        add("DATOS_INCOMPLETOS", DENY, "Esa alcancía no existe o falta el monto.")
+        return
+    balance = ctx.balances.get(p.currency, Decimal(0))
+    remaining = balance - p.amount
+    if remaining < 0:
+        add("SIN_SALDO", DENY, f"No alcanza el saldo: hay {fmt(balance, p.currency)}.")
+    reserve = rules.reserves.get(p.currency)
+    if reserve is not None and remaining < reserve:
+        add("TOCA_RESERVA", DENY,
+            f"Tocaría tu reserva intocable de {fmt(reserve, p.currency)}.")
+    if p.origin is not Origin.USER:
+        add("CONTENIDO_EXTERNO", _verdict(rules.external_content), _OUTSIDE[p.origin])
+    mine = [o for o in ctx.obligations if o.currency == p.currency]
+    need = find_need(remaining, mine, ctx.now.date(), within_days=30)
+    if need is not None and remaining >= 0:
+        add("AFECTA_PAGOS_PROXIMOS", ASK,
+            f"Después te faltarían {fmt(need.shortfall, p.currency)} para {need.label}, "
+            f"que vence en {need.days} días.")
+    income = (ctx.last_income or {}).get(p.currency, Decimal(0))
+    share = (income * rules.save_pct / Decimal(100)).quantize(Decimal("0.01"))
+    if not rules.auto_save:
+        add("AHORRO_REQUIERE_APROBACION", ASK,
+            "Tus reglas piden tu aprobación para apartar plata.")
+    elif p.amount > share:
+        add("AHORRO_SOBRE_PORCENTAJE", ASK,
+            f"Sin preguntar solo aparto hasta el {rules.save_pct} % de tu último ingreso "
+            f"({fmt(share, p.currency)}).")
+    else:
+        add("AHORRO_PROTEGIDO", ALLOW,
+            "Va a tu propia alcancía, dentro del porcentaje que fijaste.")
 
 
 def _card(p: Proposal, rules: Rules, ctx: Context, add) -> None:

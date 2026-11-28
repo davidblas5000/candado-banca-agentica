@@ -11,11 +11,15 @@ from enum import Enum, IntEnum
 class Action(str, Enum):
     PAY = "pago"
     CONVERT = "cambio"
+    SAVE = "ahorro"
     FREEZE_CARD = "congelar_tarjeta"
     UNFREEZE_CARD = "descongelar_tarjeta"
 
 
+# Las que sacan o transforman saldo: cuentan para límites y presupuesto.
 MONEY_ACTIONS = (Action.PAY, Action.CONVERT)
+# Las que llevan monto. Apartar en una alcancía propia no es gasto.
+AMOUNT_ACTIONS = (*MONEY_ACTIONS, Action.SAVE)
 
 
 class Origin(str, Enum):
@@ -59,6 +63,7 @@ class Proposal:
     currency: str | None = None
     to_currency: str | None = None
     payee: str | None = None
+    goal: str | None = None
     card_id: str | None = None
     quoted_rate: Decimal | None = None
 

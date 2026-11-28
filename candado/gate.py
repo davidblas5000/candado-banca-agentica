@@ -11,7 +11,7 @@ from typing import Callable
 
 from . import receipts
 from .audit import AuditLog
-from .models import MONEY_ACTIONS, Action, Origin, Outcome, Proposal, Record, Status
+from .models import AMOUNT_ACTIONS, MONEY_ACTIONS, Action, Origin, Outcome, Proposal, Record, Status
 from .money import DECIMALS, MoneyError, parse_amount
 from .policy import Context, evaluate, value_in_base
 from .port import BankPort
@@ -67,11 +67,13 @@ class Gate:
         to_currency: str | None = None,
         payee: str | None = None,
         card_id: str | None = None,
+        goal: str | None = None,
     ) -> Record:
         with self._lock:
             try:
                 proposal = self._build(
-                    action, origin, agent_reason, amount, currency, to_currency, payee, card_id
+                    action, origin, agent_reason, amount, currency, to_currency, payee,
+                    card_id, goal,
                 )
             except (MoneyError, RulesError, ProposalError) as exc:
                 self._log("propuesta_invalida", {"error": str(exc)})
@@ -139,6 +141,12 @@ class Gate:
             self._log("rechazada", {"id": proposal_id})
             return record
 
+    def set_rules(self, rules: Rules) -> None:
+        """Solo la persona. Lo pendiente se vuelve a evaluar al aprobar."""
+        with self._lock:
+            self._rules = rules
+            self._log("reglas_cambiadas", {"reglas": rules.describe()})
+
     def pause(self) -> None:
         """Botón de emergencia: nada se ejecuta mientras esté activo."""
         with self._lock:
@@ -170,11 +178,13 @@ class Gate:
 
     # --- internos ----------------------------------------------------------
 
-    def _build(self, action, origin, reason, amount, currency, to_currency, payee, card_id) -> Proposal:
+    def _build(
+        self, action, origin, reason, amount, currency, to_currency, payee, card_id, goal
+    ) -> Proposal:
         if not isinstance(action, Action) or not isinstance(origin, Origin):
             raise ProposalError("Acción u origen no válidos")
         fields: dict = {}
-        if action in MONEY_ACTIONS:
+        if action in AMOUNT_ACTIONS:
             fields["amount"] = parse_amount(amount, currency)
             fields["currency"] = currency
         if action is Action.PAY:
@@ -184,6 +194,10 @@ class Gate:
                 raise ProposalError("La moneda de destino no es válida")
             fields["to_currency"] = to_currency
             fields["quoted_rate"] = self._bank.rate(currency, to_currency)
+        elif action is Action.SAVE:
+            if not isinstance(goal, str) or not goal:
+                raise ProposalError("Falta la alcancía de destino")
+            fields["goal"] = receipts.clean(goal, 40)
         else:
             if not isinstance(card_id, str) or not card_id:
                 raise ProposalError("Falta el identificador de la tarjeta")
@@ -210,7 +224,16 @@ class Gate:
             # Una operación sin confirmar pudo ocurrir: cuenta para los límites.
             history=[r for r in self._records.values()
                      if r.status in (Status.EXECUTED, Status.FAILED)],
+            goals=tuple(goal.id for goal in self._bank.goals()),
+            last_income=self._last_income(),
         )
+
+    def _last_income(self) -> dict[str, Decimal]:
+        latest: dict[str, Decimal] = {}
+        for item in self._bank.activity(50):  # de la más antigua a la más reciente
+            if item.get("type") == "ingreso":
+                latest[item["currency"]] = Decimal(item["amount"])
+        return latest
 
     def _pending_record(self, proposal_id: str) -> Record:
         record = self._records.get(proposal_id)

@@ -11,7 +11,14 @@ from typing import Mapping
 from .models import Action
 from .money import DECIMALS, fmt
 
-_PAYEE = re.compile(r"\$[a-z0-9_.]{2,30}")
+# Los destinos que admite Belo: belotag, correo, CVU/CBU, alias y dirección cripto.
+_PAYEES = (
+    re.compile(r"\$[a-z0-9_.]{2,30}"),
+    re.compile(r"[a-z0-9][a-z0-9._+-]{0,40}@[a-z0-9-]+(\.[a-z0-9-]+)+"),
+    re.compile(r"[0-9]{22}"),
+    re.compile(r"(?=.{6,20}$)[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+"),
+    re.compile(r"0x[0-9a-f]{40}"),
+)
 _NUMBER = re.compile(r"[0-9]{1,13}(\.[0-9]{1,8})?")
 _CHOICES = ("bloquear", "preguntar")
 
@@ -19,7 +26,7 @@ _KEYS = {
     "moneda_base", "acciones_permitidas", "maximo_por_operacion", "automatico_hasta",
     "limite_automatico_24h", "presupuesto_30_dias", "destinatarios", "destinatario_nuevo",
     "contenido_externo", "reservas", "congelar_tarjeta_automatico", "minutos_para_aprobar",
-    "tolerancia_precio_pct",
+    "tolerancia_precio_pct", "ahorro_automatico", "ahorro_pct_ingreso",
 }
 
 
@@ -30,11 +37,18 @@ class RulesError(ValueError):
 def normalize_payee(value: object) -> str:
     """Solo ASCII: así una letra parecida de otro alfabeto no suplanta a un destinatario."""
     if not isinstance(value, str) or not value.isascii():
-        raise RulesError("El destinatario debe ser un $belotag sin tildes ni símbolos raros")
+        raise RulesError("El destinatario no puede llevar tildes ni símbolos raros")
     tag = value.strip().lower()
-    if not _PAYEE.fullmatch(tag):
-        raise RulesError(f"Destinatario no válido: {value!r}")
+    if len(tag) > 80 or not any(shape.fullmatch(tag) for shape in _PAYEES):
+        raise RulesError(
+            f"Destinatario no válido: {value!r}. "
+            "Usa un $belotag, correo, CVU/CBU, alias o dirección 0x"
+        )
     return tag
+
+
+def is_crypto_address(payee: str) -> bool:
+    return payee.startswith("0x")
 
 
 def _number(value: object, key: str) -> Decimal:
@@ -58,6 +72,8 @@ class Rules:
     auto_freeze_card: bool
     approval_minutes: int
     max_price_drift_pct: Decimal
+    auto_save: bool
+    save_pct: Decimal
 
     @classmethod
     def from_dict(cls, data: dict) -> "Rules":
@@ -83,9 +99,13 @@ class Rules:
             if currency not in DECIMALS:
                 raise RulesError(f"Moneda desconocida en reservas: {currency!r}")
             reserves[currency] = _number(amount, f"reservas.{currency}")
-        freeze = data["congelar_tarjeta_automatico"]
-        if not isinstance(freeze, bool):
-            raise RulesError('"congelar_tarjeta_automatico" debe ser true o false')
+        for key in ("congelar_tarjeta_automatico", "ahorro_automatico"):
+            if not isinstance(data[key], bool):
+                raise RulesError(f'"{key}" debe ser true o false')
+        freeze, save = data["congelar_tarjeta_automatico"], data["ahorro_automatico"]
+        save_pct = _number(data["ahorro_pct_ingreso"], "ahorro_pct_ingreso")
+        if save_pct > 100:
+            raise RulesError('"ahorro_pct_ingreso" no puede pasar de 100')
         minutes = data["minutos_para_aprobar"]
         if type(minutes) is not int or not 1 <= minutes <= 1440:
             raise RulesError('"minutos_para_aprobar" debe ser un entero entre 1 y 1440')
@@ -106,6 +126,8 @@ class Rules:
             auto_freeze_card=freeze,
             approval_minutes=minutes,
             max_price_drift_pct=drift,
+            auto_save=save,
+            save_pct=save_pct,
         )
         if rules.auto_up_to > rules.max_per_operation:
             raise RulesError("El monto automático no puede superar el máximo por operación")
@@ -115,6 +137,26 @@ class Rules:
     def load(cls, path: str | Path) -> "Rules":
         # utf-8-sig: algunos editores de Windows guardan con marca de orden de bytes.
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8-sig")))
+
+    def to_dict(self) -> dict:
+        """El mismo formato del archivo, para que la persona pueda editarlas."""
+        return {
+            "moneda_base": self.base_currency,
+            "acciones_permitidas": sorted(a.value for a in self.allowed_actions),
+            "maximo_por_operacion": str(self.max_per_operation),
+            "automatico_hasta": str(self.auto_up_to),
+            "limite_automatico_24h": str(self.auto_daily_limit),
+            "presupuesto_30_dias": str(self.budget_30_days),
+            "destinatarios": sorted(self.payees),
+            "destinatario_nuevo": self.unknown_payee,
+            "contenido_externo": self.external_content,
+            "reservas": {currency: str(amount) for currency, amount in self.reserves.items()},
+            "congelar_tarjeta_automatico": self.auto_freeze_card,
+            "minutos_para_aprobar": self.approval_minutes,
+            "tolerancia_precio_pct": str(self.max_price_drift_pct),
+            "ahorro_automatico": self.auto_save,
+            "ahorro_pct_ingreso": str(self.save_pct),
+        }
 
     def describe(self) -> list[str]:
         """La ficha de reglas en lenguaje simple."""
@@ -131,6 +173,10 @@ class Rules:
         ]
         for currency, amount in sorted(self.reserves.items()):
             lines.append(f"Reserva intocable: {fmt(amount, currency)}.")
+        lines.append(
+            f"Apartar en tus alcancías: solo, hasta el {self.save_pct} % de tu último ingreso."
+            if self.auto_save else "Apartar en tus alcancías: te pregunta."
+        )
         lines.append(
             "Congelar la tarjeta: " + ("automático." if self.auto_freeze_card else "te pregunta.")
         )

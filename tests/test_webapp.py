@@ -58,6 +58,12 @@ class WebCase(unittest.TestCase):
         self.me = Visitor(self.base)
         self.me.api("/api/state")
 
+    def first_pending(self, visitor=None):
+        """El primer paso ahorra solo; el segundo ya espera aprobación."""
+        visitor = visitor or self.me
+        visitor.api("/api/step", {})
+        return visitor.api("/api/step", {})[1]
+
 
 class Pages(WebCase):
     def test_page_and_assets_carry_security_headers(self):
@@ -96,7 +102,7 @@ class Flow(WebCase):
                 status, state = self.me.api(path, body)
                 self.assertEqual(status, 200, state)
         self.assertEqual(
-            [b["text"] for b in state["balances"]], ["S/ 9.00", "835.01 USDT"]
+            [b["text"] for b in state["balances"]], ["S/ 9.00", "655.01 USDT"]
         )
         self.assertTrue(state["cards"][0]["frozen"])
         self.assertTrue(state["audit"]["intact"])
@@ -110,20 +116,19 @@ class Flow(WebCase):
         self.assertFalse(state["cards"][0]["frozen"])
 
     def test_tour_waits_for_the_decision(self):
-        self.me.api("/api/step", {})
+        self.first_pending()
         status, answer = self.me.api("/api/step", {})
         self.assertEqual(status, 400)
-        self.assertEqual(answer["state"]["guide"]["done"], 1)
+        self.assertEqual(answer["state"]["guide"]["done"], 2)
 
     def test_loss_is_shown_before_saving_soles(self):
-        _, state = self.me.api("/api/step", {})
-        first = state["pending"][0]
+        first = self.first_pending()["pending"][0]
         self.me.api("/api/approve", {"id": first["id"], "code": first["code"]})
         _, state = self.me.api("/api/step", {})
         self.assertEqual(state["pending"][0]["loss"]["amount"], "S/ 45.01")
 
     def test_wrong_code_moves_nothing(self):
-        _, state = self.me.api("/api/step", {})
+        state = self.first_pending()
         before = state["balances"]
         status, answer = self.me.api(
             "/api/approve", {"id": state["pending"][0]["id"], "code": "incorrecto"}
@@ -150,7 +155,8 @@ class Flow(WebCase):
 class Isolation(WebCase):
     def test_visitors_do_not_share_accounts_or_approvals(self):
         other = Visitor(self.base)
-        _, mine = self.me.api("/api/step", {})
+        other.api("/api/state")
+        mine = self.first_pending()
         _, theirs = other.api("/api/state")
         self.assertEqual(theirs["pending"], [])
         item = mine["pending"][0]
@@ -165,10 +171,12 @@ class Isolation(WebCase):
 
     def test_old_sessions_are_discarded(self):
         store = SessionStore(object, limit=2)
-        first, one = store.get_or_create(None)
-        store.get_or_create(None)
-        store.get_or_create(None)
-        self.assertIsNot(store.get_or_create(first)[1], one)
+        one = store.get("a")
+        store.get("b")
+        self.assertIs(store.get("a"), one)
+        store.get("c")
+        store.get("d")
+        self.assertIsNot(store.get("a"), one)
 
 
 class Chat(unittest.TestCase):

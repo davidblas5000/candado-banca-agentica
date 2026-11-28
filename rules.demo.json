@@ -1,15 +1,29 @@
 {
   "moneda_base": "PERt",
-  "acciones_permitidas": ["pago", "cambio", "congelar_tarjeta", "descongelar_tarjeta"],
+  "acciones_permitidas": [
+    "pago",
+    "cambio",
+    "ahorro",
+    "congelar_tarjeta",
+    "descongelar_tarjeta"
+  ],
   "maximo_por_operacion": "5000",
   "automatico_hasta": "200",
   "limite_automatico_24h": "300",
   "presupuesto_30_dias": "1700",
-  "destinatarios": ["$arrendador", "$internet_casa", "$tienda_tech"],
+  "destinatarios": [
+    "$arrendador",
+    "$internet_casa",
+    "$tienda_tech"
+  ],
   "destinatario_nuevo": "bloquear",
   "contenido_externo": "preguntar",
-  "reservas": { "USDT": "120" },
+  "reservas": {
+    "USDT": "120"
+  },
   "congelar_tarjeta_automatico": true,
   "minutos_para_aprobar": 15,
-  "tolerancia_precio_pct": "0.5"
+  "tolerancia_precio_pct": "0.5",
+  "ahorro_automatico": true,
+  "ahorro_pct_ingreso": "15"
 }

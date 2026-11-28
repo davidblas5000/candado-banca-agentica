@@ -27,6 +27,8 @@ def describe(p: Proposal) -> str:
         return f"Pagar {fmt(p.amount, p.currency)} a {p.payee}"
     if p.action is Action.CONVERT:
         return f"Cambiar {fmt(p.amount, p.currency)} a {p.to_currency}"
+    if p.action is Action.SAVE:
+        return f"Apartar {fmt(p.amount, p.currency)} en la alcancía {p.goal}"
     verb = "Congelar" if p.action is Action.FREEZE_CARD else "Descongelar"
     return f"{verb} la tarjeta {p.card_id}"
 

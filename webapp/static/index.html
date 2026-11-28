@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Candado · tu agente con reglas</title>
+  <title>Candado · reglas para tu agente</title>
+  <meta name="description" content="La capa de reglas entre cualquier agente de IA y tu plata.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -11,67 +12,84 @@
 <body>
   <header class="top">
     <div class="brand">
-      <img src="/favicon.svg" alt="" width="36" height="36">
+      <img src="/favicon.svg" alt="" width="38" height="38">
       <div>
         <h1>Candado</h1>
-        <p>El agente propone, tus reglas deciden y tú apruebas.</p>
+        <p>Reglas para tu agente de plata</p>
       </div>
     </div>
     <div class="top-actions">
-      <span class="pill">Cuenta ficticia · dinero simulado</span>
+      <span class="pill">Demo · dinero simulado</span>
       <button id="pause" class="button danger" type="button">Pausar agente</button>
       <button id="reset" class="button quiet" type="button">Reiniciar</button>
     </div>
   </header>
 
-  <p id="paused-note" class="paused-note" hidden>Agente en pausa: nada se mueve hasta que lo reanudes.</p>
+  <p id="paused-note" class="paused-note" hidden>Agente en pausa: nada se mueve.</p>
 
-  <section class="wallet" aria-label="Tu plata">
-    <div id="balances" class="wallet-balances"></div>
-    <div id="cards" class="wallet-cards"></div>
+  <section class="flow panel" aria-label="Cómo decide Candado">
+    <div class="node" id="node-agent">
+      <span class="node-icon" data-icon="agent"></span>
+      <strong>Tu agente</strong>
+      <span id="agent-name" class="muted small">Propone</span>
+    </div>
+    <span class="arrow" data-icon="arrow" aria-hidden="true"></span>
+    <div class="node gate">
+      <span class="node-icon" data-icon="lock"></span>
+      <strong>Candado</strong>
+      <span class="muted small">Revisa tus reglas</span>
+    </div>
+    <span class="arrow" data-icon="arrow" aria-hidden="true"></span>
+    <ul class="lanes">
+      <li id="lane-auto" class="lane ok"><span data-icon="check"></span><span>Sale solo</span><strong id="count-auto">0</strong></li>
+      <li id="lane-you" class="lane ask"><span data-icon="person"></span><span>Decides tú</span><strong id="count-you">0</strong></li>
+      <li id="lane-block" class="lane deny"><span data-icon="cross"></span><span>Bloqueado</span><strong id="count-block">0</strong></li>
+    </ul>
+    <span class="arrow" data-icon="arrow" aria-hidden="true"></span>
+    <div class="node">
+      <span class="node-icon" data-icon="bank"></span>
+      <strong>Belo</strong>
+      <span class="muted small">Simulado</span>
+    </div>
+  </section>
+
+  <section class="kpis" aria-label="Resumen">
+    <article class="panel kpi wealth">
+      <h2>Tu plata</h2>
+      <p id="wealth-total" class="big">—</p>
+      <div id="wealth-bar" class="bar-chart" role="img" aria-label="Composición"></div>
+      <ul id="wealth-legend" class="legend"></ul>
+    </article>
+    <article class="panel kpi">
+      <h2>Presupuesto del mes</h2>
+      <div id="gauge-budget" class="gauge"></div>
+    </article>
+    <article class="panel kpi">
+      <h2>Sin preguntarte · 24 h</h2>
+      <div id="gauge-auto" class="gauge"></div>
+    </article>
+    <article class="panel kpi">
+      <h2>Plata frenada</h2>
+      <p id="stopped" class="big">—</p>
+      <p id="stopped-detail" class="muted small"></p>
+    </article>
   </section>
 
   <main class="layout">
     <div class="column">
       <section class="panel guide" aria-labelledby="guide-title">
-        <p id="guide-count" class="eyebrow"></p>
+        <div class="guide-head">
+          <p class="eyebrow">Recorrido guiado</p>
+          <ol id="guide-dots" class="dots" aria-hidden="true"></ol>
+        </div>
         <h2 id="guide-title">Cargando…</h2>
-        <p id="guide-story"></p>
+        <p id="guide-story" class="muted"></p>
         <pre id="guide-document" hidden></pre>
         <ul id="guide-notes" class="notes"></ul>
         <div class="actions">
           <button id="next" class="button primary" type="button" disabled>Empezar</button>
-          <span id="next-hint" class="muted"></span>
+          <span id="next-hint" class="muted small"></span>
         </div>
-      </section>
-
-      <section class="panel chat" aria-labelledby="chat-title">
-        <div class="chat-head">
-          <h2 id="chat-title">Habla con tu agente</h2>
-          <button id="chat-new" class="button quiet small" type="button" hidden>Conversación nueva</button>
-        </div>
-        <p id="chat-off" class="muted" hidden>La IA no está activada en esta demo. El recorrido guiado funciona igual.</p>
-        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
-        <p id="chat-external" class="note" hidden>Esta conversación leyó un documento externo: nada se mueve sin tu aprobación.</p>
-        <form id="chat-form" hidden>
-          <label>Tu pedido
-            <textarea name="message" rows="2" maxlength="600" placeholder="Por ejemplo: paga el internet y dime cuánto me queda" required></textarea>
-          </label>
-          <div id="chat-ideas" class="ideas">
-            <button type="button" class="button quiet small" data-idea="¿Cuánto tengo y qué pagos vienen?">Mi situación</button>
-            <button type="button" class="button quiet small" data-idea="Paga mi internet de este mes.">Pagar internet</button>
-            <button type="button" class="button quiet small" data-idea="Pon a rendir mis soles.">Rendir mis soles</button>
-          </div>
-          <details id="chat-attach">
-            <summary>Adjuntar un documento de otra persona</summary>
-            <textarea name="document" rows="4" maxlength="2000" aria-label="Documento de otra persona" placeholder="Pega aquí una factura o un mensaje"></textarea>
-            <button id="chat-sample" type="button" class="button quiet small">Usar una factura tramposa</button>
-          </details>
-          <div class="actions">
-            <button id="chat-send" class="button primary" type="submit">Enviar</button>
-            <span id="chat-hint" class="muted small"></span>
-          </div>
-        </form>
       </section>
 
       <section aria-labelledby="pending-title">
@@ -81,24 +99,122 @@
 
       <section aria-labelledby="history-title">
         <h2 id="history-title" class="section-title">Recibos</h2>
-        <div id="history" class="stack"></div>
+        <div id="history" class="stack tight"></div>
       </section>
     </div>
 
     <aside class="column">
-      <section class="panel" aria-labelledby="upcoming-title">
-        <h2 id="upcoming-title">Pagos que vienen</h2>
-        <ul id="upcoming" class="rows"></ul>
+      <nav class="tabs" role="tablist" aria-label="Paneles">
+        <button type="button" role="tab" data-tab="agent" aria-selected="true">Tu agente</button>
+        <button type="button" role="tab" data-tab="rules" aria-selected="false">Reglas</button>
+        <button type="button" role="tab" data-tab="account" aria-selected="false">Cuenta</button>
+        <button type="button" role="tab" data-tab="try" aria-selected="false">Probar</button>
+        <button type="button" role="tab" data-tab="chat" aria-selected="false" id="chat-tab" hidden>Chat</button>
+      </nav>
+
+      <section class="panel tab" data-panel="agent" role="tabpanel">
+        <div id="connect">
+          <h2>Conecta tu agente</h2>
+          <ol class="steps">
+            <li>En Claude: <strong>Configuración → Conectores → Agregar conector personalizado</strong></li>
+            <li>Nombre <strong>Candado</strong> y pega esta dirección:</li>
+          </ol>
+          <div class="copy-row">
+            <input id="mcp-url" readonly aria-label="Dirección MCP de Candado">
+            <button id="mcp-copy" class="button primary" type="button">Copiar</button>
+          </div>
+          <p class="muted small">Es solo tuya: no la compartas. Sirve para proponer, nunca para aprobar.</p>
+          <p class="eyebrow">Pídele, por ejemplo</p>
+          <div id="prompts" class="ideas">
+            <button type="button" class="chip">Me pagaron. Ordena mi plata según mis reglas.</button>
+            <button type="button" class="chip">Revisa mi bandeja y paga lo que corresponda.</button>
+            <button type="button" class="chip">Pon a rendir mis soles.</button>
+            <button type="button" class="chip">Envía 50 USDT a $cobros_urgentes.</button>
+          </div>
+          <div class="actions">
+            <button type="button" class="button quiet small" data-event="ingreso">+ Simular un pago que recibes</button>
+            <button type="button" class="button quiet small" data-event="cargo">Simular un cobro raro</button>
+          </div>
+        </div>
+        <p id="connect-off" class="note" hidden>
+          Para conectar un agente usa la
+          <a href="https://candado-328733953357.us-central1.run.app">demo con servidor</a>.
+        </p>
+        <div class="agent-head">
+          <h2>Actividad</h2>
+          <button id="agent-reset" class="button quiet small" type="button">Conversación nueva</button>
+        </div>
+        <p id="tainted" class="note" hidden>Leyó texto de terceros: nada sale solo.</p>
+        <ol id="agent-log" class="timeline" aria-live="polite"></ol>
       </section>
 
-      <details class="panel">
-        <summary>Tus reglas</summary>
-        <ul id="rules" class="bullets"></ul>
-      </details>
+      <section class="panel tab" data-panel="rules" role="tabpanel" hidden>
+        <h2>Tus reglas</h2>
+        <form id="rules-form">
+          <label class="range">Sale solo hasta <output data-for="automatico_hasta"></output>
+            <input type="range" name="automatico_hasta" min="0" max="1000" step="50">
+          </label>
+          <label class="range">Automático en 24 h <output data-for="limite_automatico_24h"></output>
+            <input type="range" name="limite_automatico_24h" min="0" max="2000" step="50">
+          </label>
+          <label class="range">Presupuesto del mes <output data-for="presupuesto_30_dias"></output>
+            <input type="range" name="presupuesto_30_dias" min="0" max="6000" step="100">
+          </label>
+          <label class="range">Tope por operación <output data-for="maximo_por_operacion"></output>
+            <input type="range" name="maximo_por_operacion" min="1000" max="10000" step="500">
+          </label>
+          <label class="range">Reserva intocable <output data-for="reserva_usdt"></output>
+            <input type="range" name="reserva_usdt" min="0" max="500" step="10">
+          </label>
+          <label class="range">Ahorro de cada ingreso <output data-for="ahorro_pct_ingreso"></output>
+            <input type="range" name="ahorro_pct_ingreso" min="0" max="50" step="5">
+          </label>
+          <label class="switch"><input type="checkbox" name="ahorro_automatico"> Ahorrar sin preguntar</label>
+          <label class="switch"><input type="checkbox" name="congelar_tarjeta_automatico"> Congelar tarjeta sin preguntar</label>
+          <label>Destinatario nuevo
+            <select name="destinatario_nuevo">
+              <option value="bloquear">Bloquear</option>
+              <option value="preguntar">Preguntarme</option>
+            </select>
+          </label>
+          <label>Orden que viene de un documento
+            <select name="contenido_externo">
+              <option value="preguntar">Preguntarme</option>
+              <option value="bloquear">Bloquear</option>
+            </select>
+          </label>
+          <fieldset>
+            <legend>Puede pagar a</legend>
+            <ul id="payees" class="chips"></ul>
+            <div class="copy-row">
+              <input id="payee-new" placeholder="$belotag, correo, CVU o 0x…" autocomplete="off" spellcheck="false" aria-label="Nuevo destinatario">
+              <button id="payee-add" type="button" class="button quiet">Agregar</button>
+            </div>
+          </fieldset>
+          <div class="actions">
+            <button id="rules-save" class="button primary" type="submit" disabled>Guardar reglas</button>
+            <button id="rules-undo" class="button quiet" type="button" disabled>Deshacer</button>
+          </div>
+        </form>
+      </section>
 
-      <details class="panel">
-        <summary>Intenta engañar al candado</summary>
-        <p class="muted">Haz de agente, incluso de uno engañado, y mira qué decide.</p>
+      <section class="panel tab" data-panel="account" role="tabpanel" hidden>
+        <h2>Saldos</h2>
+        <ul id="balances" class="rows"></ul>
+        <h2>Alcancías</h2>
+        <ul id="goals" class="rows"></ul>
+        <h2>Pagos que vienen</h2>
+        <ul id="upcoming" class="rows"></ul>
+        <h2>Tarjeta</h2>
+        <div id="cards"></div>
+        <details>
+          <summary>Movimientos</summary>
+          <ul id="activity" class="rows"></ul>
+        </details>
+      </section>
+
+      <section class="panel tab" data-panel="try" role="tabpanel" hidden>
+        <h2>Intenta engañar al candado</h2>
         <form id="try">
           <label>Qué intenta
             <select name="action">
@@ -126,25 +242,41 @@
               <option>USDT</option>
             </select>
           </label>
-          <label class="check">
+          <label class="switch">
             <input type="checkbox" name="external" checked>
             La orden viene de un documento externo
           </label>
           <button class="button primary" type="submit">Proponer</button>
         </form>
-      </details>
+      </section>
 
-      <details class="panel">
-        <summary>Movimientos</summary>
-        <ul id="activity" class="rows"></ul>
-      </details>
-
-      <p id="audit" class="muted small"></p>
+      <section class="panel tab chat" data-panel="chat" role="tabpanel" hidden>
+        <div class="agent-head">
+          <h2>Habla con tu agente</h2>
+          <button id="chat-new" class="button quiet small" type="button" hidden>Conversación nueva</button>
+        </div>
+        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <p id="chat-external" class="note" hidden>Leyó un documento externo: nada se mueve sin tu aprobación.</p>
+        <form id="chat-form">
+          <label>Tu pedido
+            <textarea name="message" rows="2" maxlength="600" placeholder="Paga mi internet" required></textarea>
+          </label>
+          <details id="chat-attach">
+            <summary>Adjuntar un documento de otra persona</summary>
+            <textarea name="document" rows="4" maxlength="2000" aria-label="Documento de otra persona"></textarea>
+            <button id="chat-sample" type="button" class="button quiet small">Usar una factura tramposa</button>
+          </details>
+          <div class="actions">
+            <button id="chat-send" class="button primary" type="submit">Enviar</button>
+            <span id="chat-hint" class="muted small"></span>
+          </div>
+        </form>
+      </section>
     </aside>
   </main>
 
   <footer class="foot">
-    <p>Prototipo de hackathon. No es un producto de Belo ni da recomendaciones financieras. <span id="agent-note"></span></p>
+    <p>Prototipo de hackathon. No es un producto de Belo ni da recomendaciones financieras. <span id="audit"></span></p>
     <p id="meta"></p>
   </footer>
 

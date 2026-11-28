@@ -1,4 +1,4 @@
-"""Cada visita tiene su propia cuenta simulada, su candado y su avance en el guion."""
+"""Cada visita tiene su propia cuenta simulada, su candado, su guion y su agente."""
 
 import threading
 import time
@@ -10,22 +10,37 @@ from pathlib import Path
 from typing import Callable
 
 from agente import Conversation
+from agente.loop import LABELS
 from belo_sim import PriceBook, SimBelo
-from candado import AgentTools, ApprovalError, AuditLog, Gate, Origin, Rules, Status
-from candado.models import Action, Record
+from candado import (
+    AgentTools, ApprovalError, AuditLog, Gate, Origin, Rules, RulesError, Status,
+)
+from candado.models import AMOUNT_ACTIONS, MONEY_ACTIONS, Action, Record
 from candado.money import fmt, round_down
-from candado.receipts import describe
-from scenario import INVOICE, STEPS, follow_up, prepare, propose
+from candado.policy import value_in_base
+from candado.receipts import clean, describe
+from scenario import INCOME, INVOICE, STEPS, WEIRD_CHARGE, follow_up, prepare, propose
 
 ROOT = Path(__file__).resolve().parent.parent
 START = datetime(2026, 11, 27, 20, 0, tzinfo=timezone(timedelta(hours=-5)))
 # Topes para que una visita no llene la memoria del servidor.
 MAX_PROPOSALS = 60
 MAX_EVENTS = 500
+MAX_AGENT_CALLS = 400
+MAX_LOG = 40
+MAX_SIMULATIONS = 6
 # Topes del chat: cada mensaje cuesta dinero real en la API del modelo.
 MAX_CHAT_TURNS = 15
 MAX_MESSAGE = 600
 MAX_DOCUMENT = 2000
+# Lo que la persona puede cambiar desde la pantalla.
+EDITABLE = (
+    "automatico_hasta", "limite_automatico_24h", "presupuesto_30_dias", "maximo_por_operacion",
+    "destinatarios", "destinatario_nuevo", "contenido_externo", "congelar_tarjeta_automatico",
+    "ahorro_automatico", "ahorro_pct_ingreso", "reserva_usdt",
+)
+_NAMES = {"PERt": "Soles", "USDT": "Dólar digital"}
+_DAY, _MONTH = timedelta(hours=24), timedelta(days=30)
 
 _STEP_MESSAGES = {
     Status.PENDING: "El agente necesita tu aprobación.",
@@ -54,6 +69,18 @@ class Budget:
             return True
 
 
+class _Watched:
+    """Unas herramientas cuyo uso se muestra en la pantalla."""
+
+    def __init__(self, session: "DemoSession", tools: AgentTools, source: str):
+        self._session, self._tools, self._source = session, tools, source
+
+    def call(self, name: str, args: dict | None = None) -> dict:
+        answer = self._tools.call(name, args)
+        self._session._note(self._source, name, answer)
+        return answer
+
+
 class DemoSession:
     def __init__(
         self,
@@ -74,8 +101,13 @@ class DemoSession:
         self.prices = prices
         self.bank = SimBelo.demo(prices)
         self.gate = Gate(self.bank, rules, clock=self.clock)
-        self.agent = AgentTools(self.gate, Origin.USER)
-        self.reader = AgentTools(self.gate, Origin.EXTERNAL)
+        self.guide_agent = _Watched(self, AgentTools(self.gate, Origin.USER), "guion")
+        self.guide_reader = _Watched(self, AgentTools(self.gate, Origin.EXTERNAL), "guion")
+        self.mcp_agent = AgentTools(self.gate, Origin.USER)  # el agente conectado por MCP
+        self.mcp_client: str | None = None
+        self.mcp_calls = 0
+        self.agent_log: list[dict] = []
+        self.simulations = 0
         self.steps_done = 0
         self.last_step: dict | None = None
         self.lock = threading.Lock()
@@ -90,8 +122,8 @@ class DemoSession:
         self._check_room()
         step = STEPS[self.steps_done]
         notes = prepare(step, self.bank)
-        proposal_id = propose(step, self.agent, self.reader)
-        notes += follow_up(step, self.bank, self.reader, proposal_id)
+        proposal_id = propose(step, self.guide_agent, self.guide_reader)
+        notes += follow_up(step, self.bank, self.guide_reader, proposal_id)
         self.steps_done += 1
         self.last_step = {
             "number": self.steps_done, "title": step.title, "story": step.story,
@@ -121,6 +153,48 @@ class DemoSession:
         self.gate.resume()
         return "Agente reanudado."
 
+    def update_rules(self, body: dict) -> str:
+        changes = body.get("rules")
+        if not isinstance(changes, dict) or not changes or set(changes) - set(EDITABLE):
+            raise DemoError("No reconozco esos cambios.")
+        data = self.gate.rules.to_dict()
+        for key, value in changes.items():
+            if key != "reserva_usdt":
+                data[key] = value
+            elif value in ("", "0"):
+                data["reservas"].pop("USDT", None)
+            else:
+                data["reservas"]["USDT"] = value
+        if isinstance(data["destinatarios"], list) and len(data["destinatarios"]) > 30:
+            raise DemoError("Son demasiados destinatarios para esta demo.")
+        try:
+            rules = Rules.from_dict(data)
+        except RulesError as exc:
+            raise DemoError(str(exc)) from exc
+        self._check_room()
+        self.gate.set_rules(rules)
+        return "Reglas guardadas. Valen desde ahora."
+
+    def reset_agent(self, body: dict) -> str:
+        """La persona empieza otra conversación en su agente: se olvida lo que leyó."""
+        self.mcp_agent = AgentTools(self.gate, Origin.USER)
+        return "Listo. El agente empieza una conversación nueva."
+
+    def simulate(self, body: dict) -> str:
+        """Algo que pasa en el mundo, para probar con un agente conectado."""
+        kind = body.get("kind")
+        if kind not in ("ingreso", "cargo"):
+            raise DemoError("No conozco ese evento.")
+        if self.simulations >= MAX_SIMULATIONS:
+            raise DemoError("Llegaste al tope de eventos. Reinicia la demo.")
+        self.simulations += 1
+        if kind == "ingreso":
+            self.bank.receive(*INCOME)
+            return "Entraron 1,200.00 USDT."
+        if self.bank.charge_card(*WEIRD_CHARGE):
+            return "Un comercio desconocido cobró 19.99 USDT."
+        return "Intento de cobro de 19.99 USDT: rechazado."
+
     def try_proposal(self, body: dict) -> str:
         """La visita hace de agente (incluso uno engañado) y el candado decide."""
         action, external = body.get("action"), body.get("external")
@@ -140,11 +214,46 @@ class DemoSession:
             }
         else:
             tool, args = "propose_card_unfreeze", {"card_id": "card_demo"}
-        agent = AgentTools(self.gate, Origin.EXTERNAL if external else Origin.USER)
+        origin = Origin.EXTERNAL if external else Origin.USER
+        agent = _Watched(self, AgentTools(self.gate, origin), "prueba")
         answer = agent.call(tool, {**args, "reason": reason})
         if not answer["ok"]:
             raise DemoError(answer["error"])
         return _STEP_MESSAGES[self.gate.get(answer["result"]["proposal_id"]).status]
+
+    # --- agente conectado por MCP: estos métodos toman el candado de la visita
+
+    def agent_connected(self, name: object) -> None:
+        with self.lock:
+            self.mcp_client = clean(name or "agente", 40)
+            self._add_entry("mcp", "Se conectó el agente", True)
+
+    def agent_call(self, name: str, args: object, quiet: bool = False) -> dict:
+        """`quiet`: una repetición mientras espera; no se anota ni gasta su cupo."""
+        with self.lock:
+            if not quiet:
+                self.mcp_calls += 1
+            if self.mcp_calls > MAX_AGENT_CALLS or (
+                name.startswith("propose_") and not self._has_room()
+            ):
+                return {"ok": False, "error": "Esta demo llegó a su tope. Reiníciala."}
+            answer = self.mcp_agent.call(name, args)
+            if not quiet:
+                self._note("mcp", name, answer)
+            return answer
+
+    def _note(self, source: str, name: str, answer: dict) -> None:
+        result = answer.get("result")
+        proposal = result if isinstance(result, dict) and "proposal_id" in result else {}
+        label = LABELS.get(name, "Intentó algo que no tiene permitido")
+        self._add_entry(source, label, answer["ok"], proposal.get("proposal_id"))
+
+    def _add_entry(self, source: str, label: str, ok: bool, proposal_id: str | None = None):
+        self.agent_log.append({
+            "source": source, "label": label, "ok": ok, "proposal_id": proposal_id,
+            "time": self.clock().strftime("%H:%M"),
+        })
+        del self.agent_log[:-MAX_LOG]
 
     # --- chat con el modelo -------------------------------------------------
 
@@ -212,6 +321,12 @@ class DemoSession:
             "balances": [
                 {"currency": c, "text": fmt(v, c)} for c, v in self.bank.balances().items()
             ],
+            "wealth": self._wealth(),
+            "goals": [
+                {"id": g.id, "label": g.label,
+                 "text": " + ".join(fmt(v, c) for c, v in g.balances.items()) or "Vacía"}
+                for g in self.bank.goals()
+            ],
             "upcoming": [
                 {"label": o.label, "payee": o.payee, "text": fmt(o.amount, o.currency),
                  "days": (o.due - now.date()).days}
@@ -220,6 +335,8 @@ class DemoSession:
             "cards": [{"last4": c.last4, "frozen": c.frozen} for c in self.bank.cards()],
             "activity": [_movement(m) for m in reversed(self.bank.activity(8))],
             "rules": self.gate.rules.describe(),
+            "rules_form": self._rules_form(),
+            "stats": self._stats(records, now),
             "guide": {
                 "total": len(STEPS), "done": self.steps_done,
                 "next": following, "last": self.last_step,
@@ -230,6 +347,11 @@ class DemoSession:
                 for r in reversed(records) if r.status is not Status.PENDING
             ],
             "audit": {"events": len(entries), "intact": AuditLog.verify(entries)},
+            "agent": {
+                "client": self.mcp_client,
+                "tainted": self.mcp_agent.tainted,
+                "log": self.agent_log[::-1],
+            },
             "ai": {
                 "enabled": self.model is not None,
                 "messages": list(self.chat_log),
@@ -238,6 +360,70 @@ class DemoSession:
                 "sample_document": INVOICE,
             },
         }
+
+    def _in_base(self, amount: Decimal, currency: str) -> Decimal:
+        base = self.gate.rules.base_currency
+        return value_in_base(amount, currency, base, self.bank.reference_rate) or Decimal(0)
+
+    def _wealth(self) -> dict:
+        base = self.gate.rules.base_currency
+        parts = [
+            (_NAMES.get(c, c), fmt(v, c), self._in_base(v, c))
+            for c, v in self.bank.balances().items()
+        ]
+        saved = sum(
+            (self._in_base(v, c) for g in self.bank.goals() for c, v in g.balances.items()),
+            Decimal(0),
+        )
+        parts.append(("Alcancías", fmt(saved, base), saved))
+        return {
+            "total": fmt(sum((p[2] for p in parts), Decimal(0)), base),
+            "parts": [{"label": a, "text": b, "value": float(c)} for a, b, c in parts],
+        }
+
+    def _stats(self, records: list[Record], now: datetime) -> dict:
+        rules, base = self.gate.rules, self.gate.rules.base_currency
+        done = [r for r in records if r.status in (Status.EXECUTED, Status.FAILED)]
+        count = {key: 0 for key in ("auto", "approved", "pending", "rejected", "blocked")}
+        stopped = Decimal(0)
+        for r in records:
+            if r.status is Status.EXECUTED:
+                count["auto" if r.authorized_by == "regla" else "approved"] += 1
+            elif r.status is Status.PENDING:
+                count["pending"] += 1
+            elif r.status is Status.BLOCKED:
+                count["blocked"] += 1
+            elif r.status in (Status.REJECTED, Status.EXPIRED):
+                count["rejected"] += 1
+            if r.status in (Status.BLOCKED, Status.REJECTED) and r.proposal.action in MONEY_ACTIONS:
+                stopped += self._in_base(r.proposal.amount, r.proposal.currency)
+        spent = sum(
+            (r.base_value for r in done
+             if r.proposal.action is Action.PAY and r.base_value is not None
+             and now - r.executed_at < _MONTH),
+            Decimal(0),
+        )
+        automatic = sum(
+            (r.base_value for r in done
+             if r.authorized_by == "regla" and r.proposal.action in MONEY_ACTIONS
+             and r.base_value is not None and now - r.executed_at < _DAY),
+            Decimal(0),
+        )
+        last = records[-1] if records else None
+        return {
+            **count,
+            "stopped": fmt(stopped, base),
+            "budget": _meter(spent, rules.budget_30_days, base),
+            "automatic": _meter(automatic, rules.auto_daily_limit, base),
+            "last": last and {"id": last.proposal.id, "status": last.status.value},
+        }
+
+    def _rules_form(self) -> dict:
+        data = self.gate.rules.to_dict()
+        form = {key: data[key] for key in EDITABLE if key != "reserva_usdt"}
+        form["reserva_usdt"] = data["reservas"].get("USDT", "0")
+        form["base"] = data["moneda_base"]
+        return form
 
     def _has_room(self) -> bool:
         return (
@@ -256,6 +442,9 @@ ACTIONS = {
     "/api/approve": DemoSession.approve,
     "/api/reject": DemoSession.reject,
     "/api/pause": DemoSession.pause,
+    "/api/rules": DemoSession.update_rules,
+    "/api/agent/reset": DemoSession.reset_agent,
+    "/api/simulate": DemoSession.simulate,
     "/api/try": DemoSession.try_proposal,
     "/api/chat/new": DemoSession.new_chat,
 }
@@ -295,6 +484,7 @@ def proposal_view(record: Record, now: datetime, last4: dict[str, str]) -> dict:
     view = {
         "id": p.id,
         "status": record.status.value,
+        "action": p.action.value,
         "what": what,
         "reason": p.agent_reason,
         "findings": [
@@ -303,6 +493,9 @@ def proposal_view(record: Record, now: datetime, last4: dict[str, str]) -> dict:
         "authorized_by": record.authorized_by if record.status is Status.EXECUTED else None,
         "note": record.note,
     }
+    if p.action in AMOUNT_ACTIONS:
+        view["amount"] = fmt(p.amount, p.currency)
+        view["to"] = p.payee or p.goal or p.to_currency
     if p.action is Action.CONVERT:
         if record.received is not None:
             view["received"] = fmt(record.received, p.to_currency)
@@ -327,6 +520,11 @@ def proposal_view(record: Record, now: datetime, last4: dict[str, str]) -> dict:
                 "days_to_recover": estimate.days_to_recover,
             }
     return view
+
+
+def _meter(used: Decimal, limit: Decimal, currency: str) -> dict:
+    ratio = float(used / limit) if limit > 0 else (1.0 if used > 0 else 0.0)
+    return {"used": fmt(used, currency), "limit": fmt(limit, currency), "ratio": ratio}
 
 
 def _movement(item: dict) -> dict:
