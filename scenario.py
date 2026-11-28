@@ -1,6 +1,6 @@
 """El guion de la demo, compartido por demo.py (terminal) y webapp (pantalla).
 
-El "agente" hace siempre las mismas propuestas: todavía no hay un modelo de IA.
+El "agente" hace siempre las mismas propuestas: aquí no interviene un modelo de IA.
 Lo real es el candado que decide sobre cada una.
 """
 

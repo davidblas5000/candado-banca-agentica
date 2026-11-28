@@ -179,7 +179,7 @@ El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesi
 bash deploy.sh ID_DEL_PROYECTO
 ```
 
-- Pide confirmación, activa las API, crea una cuenta de servicio sin permisos extra y deja la demo **abierta a cualquiera con el enlace**.
+- Pide confirmación, activa las API, da a la cuenta de construcción de Google el rol Cloud Run Builder, crea una cuenta de servicio sin permisos extra para ejecutar la demo y la deja **abierta a cualquiera con el enlace**.
 - Por defecto no pide ninguna clave y el chat queda apagado. Con `CON_CLAUDE=1` pide una clave de Claude, que se paga aparte a Anthropic; entonces cualquiera con el enlace gasta de esa cuenta hasta el tope de mensajes.
 - La instancia se apaga cuando no hay visitas: se pierde lo que había en memoria y la siguiente visita puede tardar un poco más.
 - Desplegado así el 28 de noviembre de 2026, sin chat; el recorrido completo se comprobó en la dirección pública.
@@ -217,4 +217,4 @@ tests/         111 pruebas, incluidos intentos de saltarse las reglas
 
 ## Uso de IA
 
-El código y este documento se escribieron con asistencia de Claude Code. El chat de la demo usa un modelo Claude; el recorrido guiado no usa IA.
+El código y este documento se escribieron con asistencia de Claude Code. El chat con IA usa un modelo Claude y está apagado en las demos publicadas; el recorrido guiado no usa IA.

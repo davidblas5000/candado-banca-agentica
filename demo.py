@@ -1,7 +1,7 @@
 """Demo guionada de punta a punta en la terminal.
 
-Cuenta ficticia y dinero simulado. El "agente" es un guion fijo (scenario.py):
-todavía no hay un modelo de IA conectado. Lo real es el candado que decide.
+Cuenta ficticia y dinero simulado. El "agente" es un guion fijo (scenario.py),
+sin modelo de IA. Lo real es el candado que decide.
 
     python demo.py                 aprobaciones según el guion
     python demo.py --interactive   apruebas tú
