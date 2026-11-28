@@ -42,15 +42,20 @@ function toast(message, kind = "info") {
   toastTimer = setTimeout(() => { box.hidden = true; }, 5000);
 }
 
-async function request(path, body) {
+async function overHttp(path, body) {
   const options = body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
   const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) {
+  return { status: response.status, data: await response.json() };
+}
+
+async function request(path, body) {
+  // En la versión sin servidor, browser.js define window.candadoSend.
+  const { status, data } = await (window.candadoSend || overHttp)(path, body);
+  if (status >= 400) {
     const error = new Error(data.error || "No se pudo completar.");
     error.state = data.state;
     throw error;
@@ -380,7 +385,8 @@ $("reset").addEventListener("click", () => {
   openReceipts.clear();
   act("/api/reset", {});
 });
-$("pause").addEventListener("click", () => act("/api/pause", { paused: !state.paused }));
+// El estado puede no haber llegado todavía mientras la demo carga.
+$("pause").addEventListener("click", () => act("/api/pause", { paused: !state?.paused }));
 setUpTryForm();
 setUpChat();
 refresh();

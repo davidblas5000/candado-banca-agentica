@@ -8,3 +8,4 @@ venv/
 .claude/
 *.log
 *.zip
+public/

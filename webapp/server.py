@@ -8,7 +8,6 @@ import json
 import os
 import secrets
 import threading
-import traceback
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,9 +16,9 @@ from urllib.parse import urlsplit
 
 from agente import load_model
 from belo_sim import PriceBook
-from candado import ApprovalError, Rules
+from candado import Rules
 
-from .session import ROOT, Budget, DemoError, DemoSession
+from .session import ACTIONS, CHAT, RESET, ROOT, Budget, DemoSession, respond
 
 STATIC = Path(__file__).parent / "static"
 FILES = {
@@ -28,16 +27,6 @@ FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
 }
-ACTIONS = {
-    "/api/step": DemoSession.run_step,
-    "/api/approve": DemoSession.approve,
-    "/api/reject": DemoSession.reject,
-    "/api/pause": DemoSession.pause,
-    "/api/try": DemoSession.try_proposal,
-    "/api/chat/new": DemoSession.new_chat,
-}
-RESET = "/api/reset"
-CHAT = "/api/chat"
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; base-uri 'none'; object-src 'none'; "
@@ -129,26 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         sid, session = self._visit()
         if path == RESET:
             session = self.server.sessions.replace(sid)
-        status, message, error = 200, "Demo reiniciada.", None
-        try:
-            if path == CHAT:
-                message = session.chat(body)  # sin el candado de sesión: el modelo tarda
-            elif path != RESET:
-                with session.lock:
-                    message = ACTIONS[path](session, body)
-        except ApprovalError as exc:
-            status, error = 409, str(exc)
-        except DemoError as exc:
-            status, error = 400, str(exc)
-        except Exception:
-            traceback.print_exc()
-            status, error = 500, "Algo falló en el servidor."
-        with session.lock:
-            state = session.state()
-        if error:
-            self._json(status, {"error": error, "state": state}, sid)
-        else:
-            self._json(200, {**state, "message": message}, sid)
+        self._json(*respond(session, path, body), sid)
 
     def log_message(self, format, *args):
         if not self.server.quiet:

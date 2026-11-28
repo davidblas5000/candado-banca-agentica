@@ -146,26 +146,32 @@ Antes de conectar una cuenta real, confirmar con Belo que hay dinero de prueba: 
 
 ## Desplegar
 
-El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesita `HOST=0.0.0.0`; el [`Dockerfile`](Dockerfile) ya lo define. Las visitas viven en memoria, así que debe correr **una sola instancia**.
+### Sitio sin servidor (la demo pública)
 
-### Google Cloud Run desde Cloud Shell
+[`build_site.py`](build_site.py) arma la carpeta `public/`, y el mismo código Python corre en el navegador con [Pyodide](https://pyodide.org), que se descarga de jsDelivr (unos 6 MB la primera vez). [`vercel.json`](vercel.json) le indica a Vercel cómo construirlo y con qué cabeceras de seguridad.
 
-[Cloud Shell](https://shell.cloud.google.com) ya trae `gcloud`, así que no hay que instalar nada.
+Para verlo en tu computadora, en <http://localhost:8010> (sin esas cabeceras):
 
-1. Ten un proyecto de Google Cloud con facturación activa. La [prueba gratuita](https://docs.cloud.google.com/free/docs/free-cloud-features) da US$300 por 90 días, pide un medio de pago y solo vale para quien no la usó antes.
-2. Sube el código a Cloud Shell: clona el repositorio si ya es público, o sube `candado.zip` (menú ⋮ → Subir) y descomprímelo con `unzip candado.zip -d candado`.
-3. Entra en la carpeta y ejecuta el script con el identificador de tu proyecto:
-
-```bash
-cd candado
-bash deploy.sh ID_DEL_PROYECTO
+```powershell
+python build_site.py
 ```
 
-[`deploy.sh`](deploy.sh) pide confirmación, activa las API, crea una cuenta de servicio para la demo, guarda la clave en Secret Manager, publica el servicio y muestra la dirección. Sin clave, la demo se publica con el chat apagado; se puede volver a ejecutar para activarlo.
+```powershell
+python -m http.server 8010 --directory public
+```
 
-- La demo queda **abierta a cualquiera con el enlace**, que es lo que necesita el jurado. Con el chat activado, esas personas gastan de tu cuenta hasta el tope de mensajes (`LIMITE`, 100 por defecto en este script).
-- Cuando no hay visitas, Cloud Run puede apagar la instancia y se pierde lo que había en memoria. `MIN=1 bash deploy.sh ID_DEL_PROYECTO` la mantiene encendida (consume créditos); sirve para el Demo Day.
-- El script se probó con un `gcloud` simulado, **no contra Google Cloud**, y el Dockerfile todavía no se ha construido.
+En qué se diferencia de la versión con servidor:
+
+- Cada pestaña es una visita y al recargar empieza de cero.
+- El chat con IA está apagado: una clave de API no puede ir en el navegador.
+- El candado corre en el equipo de quien visita, que podría alterarlo. Sirve para ver cómo decide; para proteger dinero real tiene que correr en un servidor.
+- Quien abra el sitio puede descargar el código que viaja en `app.zip`.
+
+### Con servidor (necesario para el chat con IA)
+
+El servidor lee `HOST`, `PORT` y `LIVE_PRICES=1`. Fuera de tu computadora necesita `HOST=0.0.0.0`; el [`Dockerfile`](Dockerfile) ya lo define. Las visitas viven en memoria, así que debe correr **una sola instancia**.
+
+[`deploy.sh`](deploy.sh) lo publica en Google Cloud Run desde Cloud Shell (`bash deploy.sh ID_DEL_PROYECTO`) y pide un proyecto con facturación activa. Se probó con un `gcloud` simulado, **no contra Google Cloud**, y el Dockerfile todavía no se ha construido. Con el chat activado, cualquiera que tenga el enlace gasta de tu cuenta hasta el tope de mensajes.
 
 ## Límites conocidos
 
@@ -190,11 +196,12 @@ bash deploy.sh ID_DEL_PROYECTO
 agente/      bucle de herramientas, instrucciones y adaptador de Claude
 candado/     reglas, política, aprobaciones, recibos, bitácora y herramientas del agente
 belo_sim/    simulador de Belo y precios
-webapp/      servidor y pantalla
+webapp/      pantalla, servidor y puente para la versión sin servidor
 scenario.py  recorrido que comparten la terminal y la web
 demo.py      recorrido en la terminal
-deploy.sh    despliegue en Google Cloud Run
-tests/       103 pruebas, incluidos intentos de saltarse las reglas
+build_site.py  arma el sitio sin servidor (vercel.json lo publica)
+deploy.sh    despliegue con servidor en Google Cloud Run
+tests/       111 pruebas, incluidos intentos de saltarse las reglas
 ```
 
 ## Uso de IA

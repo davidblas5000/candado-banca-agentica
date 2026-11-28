@@ -2,6 +2,7 @@
 
 import threading
 import time
+import traceback
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -10,7 +11,7 @@ from typing import Callable
 
 from agente import Conversation
 from belo_sim import PriceBook, SimBelo
-from candado import AgentTools, AuditLog, Gate, Origin, Rules, Status
+from candado import AgentTools, ApprovalError, AuditLog, Gate, Origin, Rules, Status
 from candado.models import Action, Record
 from candado.money import fmt, round_down
 from candado.receipts import describe
@@ -150,7 +151,7 @@ class DemoSession:
     def chat(self, body: dict) -> str:
         """Se llama sin `self.lock`: el modelo tarda y la persona debe poder pausar."""
         if self.model is None:
-            raise DemoError("La IA no está activada en este servidor.")
+            raise DemoError("La IA no está activada en esta demo.")
         message = _text(body, "message").strip()
         document = body.get("document", "")
         if not message or len(message) > MAX_MESSAGE:
@@ -247,6 +248,42 @@ class DemoSession:
     def _check_room(self) -> None:
         if not self._has_room():
             raise DemoError("Esta demo llegó a su tope. Reiníciala.")
+
+
+# Lo que la pantalla puede pedir. Lo comparten el servidor y la versión sin servidor.
+ACTIONS = {
+    "/api/step": DemoSession.run_step,
+    "/api/approve": DemoSession.approve,
+    "/api/reject": DemoSession.reject,
+    "/api/pause": DemoSession.pause,
+    "/api/try": DemoSession.try_proposal,
+    "/api/chat/new": DemoSession.new_chat,
+}
+RESET = "/api/reset"  # quien llama entrega una sesión ya nueva
+CHAT = "/api/chat"
+
+
+def respond(session: DemoSession, path: str, body: dict) -> tuple[int, dict]:
+    """Ejecuta una petición de la pantalla. Devuelve el estado HTTP y los datos."""
+    status, message, error = 200, "Demo reiniciada.", None
+    try:
+        if path == CHAT:
+            message = session.chat(body)  # sin el candado de sesión: el modelo tarda
+        elif path != RESET:
+            with session.lock:
+                message = ACTIONS[path](session, body)
+    except ApprovalError as exc:
+        status, error = 409, str(exc)
+    except DemoError as exc:
+        status, error = 400, str(exc)
+    except Exception:
+        traceback.print_exc()
+        status, error = 500, "Algo falló en la demo."
+    with session.lock:
+        state = session.state()
+    if error:
+        return status, {"error": error, "state": state}
+    return status, {**state, "message": message}
 
 
 def proposal_view(record: Record, now: datetime, last4: dict[str, str]) -> dict:
